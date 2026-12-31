@@ -222,6 +222,37 @@ class FetchTests(unittest.TestCase):
         self.assertFalse(any("/2027/" in u for u in requested))
         self.assertTrue(any("/2026/" in u for u in requested))
 
+    def test_new_year_closure_and_first_release(self):
+        for when,year in [("2027-01-01T10:00:00-05:00",2026),
+                          ("2027-01-03T22:00:00-05:00",2026),
+                          ("2027-01-04T15:29:00-05:00",2026),
+                          ("2027-01-04T15:30:00-05:00",2027),
+                          ("2023-01-02T16:30:00-05:00",2022),
+                          ("2023-01-03T16:30:00-05:00",2023)]:
+            self.assertEqual(f.treasury_year(dt.datetime.fromisoformat(when)),year)
+
+    def test_mof_month_follows_publication(self):
+        # Japanese month has changed, while the official current file still
+        # carries the final December observations and the archive ends in November.
+        requested=[]
+        def read(url):
+            requested.append(url)
+            if url.endswith("jgbcm.csv"):
+                return JP.replace("R9.1.4","R8.12.25").encode("cp932")
+            if url.endswith("all.csv"):
+                return JP.replace("R9.1.4","R8.11.30").encode("cp932")
+            return mock_read(url)
+        before=run(read=read)
+        self.assertEqual(before["warnings"],[])
+        self.assertEqual(before["items"]["jp2"]["archive_period"],"2026-12")
+        requested.clear()
+        run(before,read)
+        self.assertFalse(any("all.csv" in u for u in requested))
+        after=run(before)
+        self.assertEqual(after["items"]["jp2"]["archive_period"],"2027-01")
+        self.assertEqual([p["t"] for p in after["items"]["jp2"]["history"]],
+                         ["2026-11-30","2026-12-25","2026-12-30","2027-01-04"])
+
     def test_unpublished_year_and_anomalies(self):
         before=run()
         for raw in (b"Date,2 Yr,10 Yr\n",US.replace(b"4.5",b"14.5")):

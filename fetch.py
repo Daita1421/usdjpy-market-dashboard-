@@ -223,19 +223,38 @@ def reason(exc):
     return type(exc).__name__
 
 
+def treasury_year(local):
+    # Do not switch to a potentially empty CSV over the New Year closure.
+    # The last US business day's close may not have been collected yet.
+    first = dt.date(local.year, 1, 2)
+    if first.weekday() == 0:  # Jan 1 on Sunday is observed the following Monday.
+        first += dt.timedelta(days=1)
+    while first.weekday() >= 5:
+        first += dt.timedelta(days=1)
+    start = dt.datetime.combine(first, dt.time(15, 30), tzinfo=local.tzinfo)
+    return local.year - 1 if local < start else local.year
+
+
 def collect(fields, old, clock, read, warnings):
     japan = fields == JP_FIELDS
     real = fields == REAL_FIELDS
     local = clock.astimezone(ZoneInfo("Asia/Tokyo" if japan else "America/New_York"))
-    url = JP + "jgbcm.csv" if japan else treasury_url(local.year, real)
+    year = local.year if japan else treasury_year(local)
+    url = JP + "jgbcm.csv" if japan else treasury_url(year, real)
     source = "日本財務省" if japan else "米国財務省"
-    current = daily_rows(read(url), japan, local.year)
+    current = daily_rows(read(url), japan, year)
     archive = None
-    period = local.strftime("%Y-%m" if japan else "%Y")
+    # MOF keeps the previous month's data in jgbcm.csv until the first release.
+    # Rotate the archive only once the current file actually starts a new month.
+    if not current[1]:
+        raise ValueError("no current rows")
+    period = current[1][-1][0][:7] if japan else str(year)
+    previous_period = ((dt.date.fromisoformat(period + "-01") - dt.timedelta(days=1)).strftime("%Y-%m")
+                       if japan else str(year - 1))
     if any(old.get(k, {}).get("archive_period") != period for k in fields):
-        older = JP + "data/jgbcm_all.csv" if japan else treasury_url(local.year - 1, real)
+        older = JP + "data/jgbcm_all.csv" if japan else treasury_url(year - 1, real)
         try:
-            archive = daily_rows(read(older), japan, local.year - 1)
+            archive = daily_rows(read(older), japan, year - 1)
         except Exception as exc:
             warnings.append(f"{','.join(fields)} archive {reason(exc)}")
     for key, column in fields.items():
@@ -252,9 +271,7 @@ def collect(fields, old, clock, read, warnings):
                     if max(past) > max(latest):
                         raise ValueError("archive newer than current")
                     points = list((past | latest).items())
-                    covered = max(past).startswith(
-                        (local.date().replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")
-                        if japan else str(local.year - 1))
+                    covered = max(past).startswith(previous_period)
                     if not covered:
                         warnings.append(f"{key} archive delayed")
                 except Exception as exc:
