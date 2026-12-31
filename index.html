@@ -8,34 +8,20 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" href="./icon.png">
 <link rel="apple-touch-icon" href="./icon.png">
-<style>
-:root{font-family:system-ui,-apple-system,sans-serif;color:#eaf1fb;background:#0b1220}*{box-sizing:border-box}body{margin:0}main{max-width:960px;margin:auto;padding:18px}h1{font-size:1.35rem;margin:0 0 6px}.muted{color:#a5b5cd;font-size:.8rem}header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}button{background:#263d62;border:1px solid #3e5982;border-radius:10px;color:white;padding:10px 14px;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card{background:#15243a;border:1px solid #2b405c;border-radius:14px;padding:15px;min-height:126px;text-align:left;width:100%}.card:focus{outline:2px solid #8cb8ff}.name{font-size:.85rem;color:#bacbe0}.val{font-size:1.65rem;font-weight:750;margin:9px 0 4px}.small{font-size:.75rem;color:#a5b5cd}.up{color:#ff9b98}.down{color:#84dbbd}.section{margin:20px 0 10px;font-size:1rem}#detail{background:#15243a;border:1px solid #2b405c;border-radius:14px;padding:16px;margin-top:16px}svg{width:100%;height:190px;display:block}a{color:#a9ccff}footer{margin:20px 0;color:#9aabc3;font-size:.77rem;line-height:1.7}@media(min-width:650px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}.val{font-size:1.4rem}}
-.spreads{margin:0 0 14px}.spreads h2{font-size:1rem;margin:0 0 4px}.spreads .hint{margin:0 0 9px;line-height:1.5}.spread-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.spread-card{background:#15243a;border:1px solid #3b5f81;border-radius:14px;padding:12px;min-width:0}.spread-card{display:block;width:100%;text-align:left}.spread-card:focus-visible{outline:2px solid #8cb8ff}.spread-card .spread-name{display:block;margin:0;color:#c5d8ef;font-size:.88rem}.spread-value{margin:4px 0;color:#f3f7ff;font-size:clamp(1.2rem,5vw,1.75rem);font-weight:750;font-variant-numeric:tabular-nums}.spread-card .small{line-height:1.5;overflow-wrap:anywhere}
-#spread-history{background:#15243a;border:1px solid #2b405c;border-radius:14px;padding:14px;margin-top:16px}#spread-history h2{font-size:1rem;margin:0 0 5px}#spread-history p{margin:5px 0;line-height:1.5}#spread-history svg{width:100%;height:auto;max-height:285px}#spread-history svg text{fill:#c5d8ef;font-size:10px}.chart-legend{display:flex;gap:15px;flex-wrap:wrap}.chart-2{color:#8cb8ff}.chart-10{color:#84dbbd}
-button{font:inherit;touch-action:manipulation}#refresh{flex-shrink:0;min-height:44px}
-.card,.spread-card{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.card{padding:12px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
-.card .val{margin:2px 0;font-size:clamp(1.15rem,5.7vw,1.45rem)}
-.card .small{line-height:1.5}.card[aria-pressed=true]{border-color:#8cb8ff}
-.warn,.card .warn,.spread-card .warn{color:#ffc677}.down{color:#84dbbd}.up{color:#ff9b98}
-#detail svg{height:auto}.name{font-weight:600}header{align-items:flex-start}
-#updated{line-height:1.6}#detail,#spread-history{scroll-margin-top:12px}
-@media(max-width:400px){main{padding:12px}h1{font-size:1.1rem}.card{padding:10px}}
-@media(min-width:650px) and (max-width:820px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-</style>
+<link rel="stylesheet" href="./dashboard.css">
 </head>
 <body>
 <main>
 <header>
 <div>
-<h1>USD/JPY 市場ダッシュボード</h1>
+<h1><strong>USD/JPY</strong> 市場ダッシュボード</h1>
 <div class="muted" id="updated" role="status">データ読込前</div>
 </div>
 <button id="refresh">再読込</button>
 </header>
 <section class="spreads" aria-labelledby="spread-heading">
 <h2 id="spread-heading">日米金利差（米国 − 日本）</h2>
-<p class="muted hint">両国の直近日が違う場合は、同じ日付の最新データを使用。観測時刻は異なります。</p>
+<p class="muted hint">最新の共通日で比較します。日米の観測時刻は異なります。</p>
 <div class="spread-grid" id="spreads">
 </div>
 </section>
@@ -50,15 +36,16 @@ button{font:inherit;touch-action:manipulation}#refresh{flex-shrink:0;min-height:
 </p>
 <div id="spread-chart" class="muted">
 </div>
-<p class="small">日次。両国で値が揃った日だけ表示します。</p>
+<p class="small">両国の観測日が揃った日だけを表示します。線は観測点を結んでいます。</p>
 </section>
-<section id="detail">
+<section id="detail" hidden>
 <b>指標をタップすると履歴を表示</b>
 </section>
 <footer>再読込は公開済みファイルを読み直します。取得処理は15分間隔の設定ですが、数時間遅れることがあります。時刻は日本時間、日次は現地の観測日です。休業日と更新待ちは日米の休日表に基づく目安です。市場参考値は休場中も経過時間を表示します。前回比は直前の記録との比較です。ptはパーセントポイントです。原油は先物、DXY・VIXは指数で、いずれも非公式の配信経路です。投資判断には原典もご確認ください。</footer>
 </main>
 <script src="./quality.js">
 </script>
+<script src="./daily.js"></script>
 <script src="./dashboard.js">
 </script>
 </body>

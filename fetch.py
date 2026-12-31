@@ -18,12 +18,13 @@ from zoneinfo import ZoneInfo
 FILE = Path(__file__).parent / "data" / "latest.json"
 JP = "https://www.mof.go.jp/jgbs/reference/interest_rate/"
 US = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
-US_FIELDS = {"us2": "2 Yr", "us10": "10 Yr"}
+US_FIELDS = {"us2": "2 Yr", "us5": "5 Yr", "us10": "10 Yr"}
 REAL_FIELDS = {"real10": "10 YR"}
 JP_FIELDS = {"jp2": "2年", "jp10": "10年"}
 MARKET = {"dxy": "DX-Y.NYB", "vix": "^VIX", "wti": "CL=F", "brent": "BZ=F"}
 UNITS = {key: "%" for key in US_FIELDS | REAL_FIELDS | JP_FIELDS}
-UNITS.update(dxy="指数", vix="指数", wti="USD/bbl", brent="USD/bbl", curve="ポイント")
+UNITS.update(dxy="指数", vix="指数", wti="USD/bbl", brent="USD/bbl", curve="ポイント", bei10="%")
+DERIVED = {"curve": ("us10", "us2"), "bei10": ("us10", "real10")}
 UTC = dt.timezone.utc
 
 
@@ -176,7 +177,7 @@ def build(key, old, points, source, url, clock):
     if old and max(fresh) < old["observed_at"]:
         raise ValueError("observations regressed")
     prior = {p["t"]: p["v"] for p in old.get("history", [])}
-    if prior and key not in MARKET and key != "curve":
+    if prior and key not in MARKET and key not in DERIVED:
         # Quarantine abrupt scale changes, never silently convert bp to percent.
         newest = max(fresh)
         neighbors = [t for t in fresh.keys() | prior.keys() if t < newest]
@@ -318,17 +319,21 @@ def update(before, read=get, clock=now, licensed=False):
                 for key in ([fields] if isinstance(fields, str) else fields):
                     save(key, reason(exc))
 
-    if all(statuses[k]["state"] == "ok" for k in US_FIELDS):
-        a, b = [{p["t"]: p["v"] for p in items[k]["history"]} for k in ("us10", "us2")]
+    for key, inputs in DERIVED.items():
+        if any(statuses[k]["state"] != "ok" for k in inputs):
+            save(key, "input")
+            continue
+        a, b = [{p["t"]: p["v"] for p in items[k]["history"]} for k in inputs]
         try:
             points = [(t, a[t] - b[t]) for t in a.keys() & b.keys()]
-            if not points or max(t for t, _ in points) < old.get("curve", {}).get("observed_at", ""):
-                raise ValueError("no recent common observation")
-            save("curve", build("curve", {}, points, "米国財務省データから計算", "", clock()))
+            if not points or max(t for t, _ in points) < old.get(key, {}).get("observed_at", ""):
+                save(key, "no common date")
+                continue
+            item = build(key, {}, points, "米国財務省データから計算", "", clock())
+            item["input_dates"] = {k: items[k]["observed_at"] for k in inputs}
+            save(key, item)
         except ValueError as exc:
-            save("curve", reason(exc))
-    else:
-        save("curve", "input")
+            save(key, reason(exc))
     return dict(fetched_at=clock().isoformat(), items=items, statuses=dict(sorted(statuses.items())),
                 warnings=sorted(warnings))
 

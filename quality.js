@@ -49,10 +49,14 @@ function quality(snapshot,id,now=Date.now()) {
   const messages = [];
   let warn = false;
   if (state==='paused') messages.push('取得停止・許諾確認中');
-  else if (state==='error') messages.push(id==='curve'?'再計算失敗':'取得失敗');
+  else if (state==='error') messages.push(['curve','bei10'].includes(id)?'再計算失敗':'取得失敗');
   else if (state!=='ok') messages.push('取得成否不明');
   if (messages.length) warn = true;
   if (!item) return {warn:true,text:[...messages,'未取得'].join(' / ')};
+  if (Object.values(item.input_dates||{}).some(t=>t!==item.observed_at)) {
+    messages.push('直近日に差・共通日を使用');
+    warn = true;
+  }
   if (state==='paused'||state==='error') messages.push('保存値');
   if (hourly.has(id)) {
     const age = Math.floor((now-Date.parse(item.observed_at))/60000);
@@ -75,15 +79,18 @@ function validSnapshot(next, previous, now=Date.now()) {
       Date.parse(next.fetched_at)<Date.parse(previous?.fetched_at) ||
       !next.items || !Object.keys(next.items).length) return false;
   if (Object.keys(previous?.items||{}).some(k=>!next.items[k])) return false;
+  if (next.statuses && Object.entries(next.statuses).some(([k,s])=>
+      !['ok','error','paused'].includes(s?.state) || (s.state==='ok' && !next.items[k]))) return false;
   return Object.entries(next.items).every(([id,x])=>{
     const timed = hourly.has(id);
     const expected = timed ? (['wti','brent'].includes(id)?'USD/bbl':'指数') : id==='curve'?'ポイント':'%';
     if (!x || x.unit!==expected || !Array.isArray(x.history) || !x.history.length ||
-        (x.fetched_at!=null && !validTime(x.fetched_at)) ||
+        (x.fetched_at!=null && (!validTime(x.fetched_at)||Date.parse(x.fetched_at)>Date.parse(next.fetched_at))) ||
         x.observed_at < previous?.items?.[id]?.observed_at) return false;
     const tail = x.history.at(-1);
+    const [lo,hi]=({dxy:[20,300],vix:[0,300],brent:[-200,500],wti:[-200,500]})[id]||[-15,40];
     return x.history.every((p,i)=>{
-      if (!Number.isFinite(p?.v) || typeof p.t!=='string' ||
+      if (!Number.isFinite(p?.v) || p.v<=lo || p.v>=hi || typeof p.t!=='string' ||
           (i && p.t<=x.history[i-1].t) || !(Date.parse(p.t)<=now+300000)) return false;
       return timed ? validTime(p.t) : dateKey(new Date(p.t))===p.t;
     }) && tail.t===x.observed_at && tail.v===x.value && (x.history.at(-2)?.v??null)===x.previous;

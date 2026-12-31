@@ -12,7 +12,7 @@ import fetch as f
 
 TIME = dt.datetime.fromisoformat("2027-01-06T01:00:00+00:00")
 JP = "国債金利,単位 : %\n基準日,2年,10年\nR9.1.4,1.123,2.345\n※注意\n"
-US = b"Date,2 Yr,10 Yr\n01/05/2027,4.5,4.6\n01/04/2027,4,4.3\n"
+US = b"Date,2 Yr,5 Yr,10 Yr\n01/05/2027,4.5,4.55,4.6\n01/04/2027,4,4.2,4.3\n"
 REAL = b"Date,10 YR\n01/05/2027,2\n"
 
 
@@ -104,7 +104,39 @@ class FetchTests(unittest.TestCase):
         before = run()
         after = run(before, down, True)
         self.assertEqual(before["items"], after["items"])
-        self.assertEqual(sum(s["state"]=="error" for s in after["statuses"].values()), 10)
+        self.assertEqual(sum(s["state"]=="error" for s in after["statuses"].values()), 12)
+
+    def test_five_year_and_same_day_bei(self):
+        before = run()
+        self.assertEqual(before["items"]["us5"]["value"],4.55)
+        self.assertEqual(before["items"]["bei10"]["value"],2.6)
+        self.assertEqual(before["items"]["bei10"]["unit"],"%")
+        def read(url):
+            raw = mock_read(url)
+            return raw.replace(b"01/05",b"01/04") if raw == REAL else raw
+        after = run(read=read)
+        item = after["items"]["bei10"]
+        self.assertEqual(item["observed_at"],"2027-01-04")
+        self.assertEqual(item["input_dates"]["us10"],"2027-01-05")
+        self.assertEqual(item["value"],2.3)
+        self.assertEqual(run(before,read)["items"]["bei10"],before["items"]["bei10"])
+
+    def test_derived_failure_isolation(self):
+        before = run()
+        def no_five(url):
+            return mock_read(url).replace(b"5 Yr",b"9 Yr")
+        after = run(before,no_five)
+        self.assertEqual(after["statuses"]["us5"]["state"],"error")
+        self.assertEqual(after["statuses"]["curve"]["state"],"ok")
+        self.assertEqual(after["statuses"]["bei10"]["state"],"ok")
+        def no_real(url):
+            if "_real_" in url:
+                raise TimeoutError()
+            return mock_read(url)
+        after = run(before,no_real)
+        self.assertEqual(after["statuses"]["bei10"]["reason"],"input")
+        self.assertEqual(after["items"]["bei10"],before["items"]["bei10"])
+        self.assertEqual(after["statuses"]["curve"]["state"],"ok")
 
     def test_archive_optional(self):
         def read(url):

@@ -40,6 +40,8 @@ jobs:
             0|2) echo "code=$status" >> "$GITHUB_OUTPUT" ;;
             *) exit "$status" ;;
           esac
+      - name: Verify dashboard data and common observation dates
+        run: node tests/verify.cjs
       - name: Save values and failure status
         if: github.ref == 'refs/heads/main'
         run: |
