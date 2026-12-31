@@ -3,24 +3,53 @@ name: Update market data
 on:
   workflow_dispatch:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '7,22,37,52 * * * *'
 
 permissions:
   contents: write
 
+concurrency:
+  group: market-data-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
+      - name: Test without network
+        run: |
+          python -m unittest discover -s tests -v
+          node --test tests/*.test.cjs
       - name: Fetch market data
-        run: python fetch.py
-      - name: Save updated data
+        id: collect
+        env:
+          YAHOO_AUTHORIZED: ${{ github.ref == 'refs/heads/main' && vars.YAHOO_AUTHORIZED == 'true' }}
+        run: |
+          status=0
+          python fetch.py || status=$?
+          case "$status" in
+            0|2) echo "code=$status" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+      - name: Save values and failure status
+        if: github.ref == 'refs/heads/main'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/latest.json
-          git diff --cached --quiet || (git commit -m "Update market data" && git push)
+          git add -- data/latest.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update market data"
+            git push origin HEAD:main
+          fi
+      - name: Report partial failures after saving
+        if: steps.collect.outputs.code == '2'
+        run: exit 1
